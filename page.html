@@ -57,7 +57,7 @@ let L=(new URLSearchParams(location.search).get('lang')||(navigator.language||'r
 const MON={ru:['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'],en:['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']};
 const WD={ru:['вс','пн','вт','ср','чт','пт','сб'],en:['Sun','Mon','Tue','Wed','Thu','Fri','Sat']};
 let D=null,S=null;
-const norm=s=>s.toLowerCase().replace(/ё/g,'е').replace(/[«»“”"().,;:]/g,' ');
+const norm=s=>s.toLowerCase().replace(/ё/g,'е').replace(/ү/g,'у').replace(/ө/g,'о').replace(/ң/g,'н').replace(/[«»“”"().,;:]/g,' ');
 function fmtDay(d){const x=new Date(d+'T00:00:00Z');return L==='ru'?`${WD.ru[x.getUTCDay()]}, ${x.getUTCDate()} ${MON.ru[x.getUTCMonth()]}`:`${WD.en[x.getUTCDay()]} ${x.getUTCDate()} ${MON.en[x.getUTCMonth()]}`}
 function esc(s){return s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}
 function hl(s,ws){let h=esc(s);for(const w of ws){if(w.length<2)continue;const re=new RegExp('('+w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')','gi');h=h.replace(re,'<mark>$1</mark>')}return h}
@@ -68,7 +68,7 @@ document.getElementById('sw').onclick=e=>{e.preventDefault();L=L==='ru'?'en':'ru
 function render(){if(!D)return;const q=norm(document.getElementById('q').value).trim();const ws=q.split(/\s+/).filter(Boolean);
  const br=document.getElementById('br').value;const past=document.getElementById('past').checked;
  const today=new Date(Date.now()+6*3600e3).toISOString().slice(0,10);
- let rows=D.outages.filter(r=>(past||r.date>=today)&&(!br||r.branch===br)&&ws.every(w=>norm(r.area+' '+r.res).includes(w)));
+ let rows=D.outages.filter(r=>(past||r.date>=today)&&(!br||r.branch===br)&&ws.every(w=>norm(r.area+' '+r.res+' '+(r.area_ky||'')+' '+(r.res_ky||'')).includes(w)));
  rows.sort((a,b)=>past?(b.date.localeCompare(a.date)||a.start.localeCompare(b.start)):(a.date.localeCompare(b.date)||a.start.localeCompare(b.start)));
  const out=document.getElementById('out');let h='',cur='';
  if(!rows.length)h=`<p class="mut">${L==='ru'?'Ничего не нашлось. Попробуйте часть названия: «Ахунба» вместо «Ахунбаева». Пустой результат не значит, что отключения точно не будет: проверьте страницу вашего филиала НЭСК.':'Nothing found. Try part of the name. An empty result does not guarantee there is no outage: check your NESK branch page.'}</p>`;

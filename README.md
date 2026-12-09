@@ -16,6 +16,12 @@ a street search page and a street watch in a Telegram bot.
   - `https://api.errata.page/kg/v1/changes.json` when each schedule page first appeared and every later edit
   - `https://api.errata.page/kg/v1/status.json` per-branch freshness (latest schedule date, errors)
 
+**Kyrgyz text.** Every branch page has a Kyrgyz twin on the NESK site. Each row also carries NESK's own
+Kyrgyz wording in `area_ky`, `res_ky`, `work_ky` (with `source_ky`), attached only when the Kyrgyz page has the
+same number of rows and the same start and end times in every row; otherwise those fields are `null`. It is the
+utility's text, not a translation by us. Search matches both languages, and folds ү/ө/ң to у/о/н, so
+`Аламудун` typed on a Russian keyboard finds rows written `Аламүдүн`.
+
 ![search page](screenshot.png)
 
 ## What it does not promise

@@ -171,6 +171,47 @@ def list_links(branch, url, page):
     return res
 
 
+KY_RETRY_H = 6
+
+
+def ky_link(page_html, ru_url):
+    """The language switcher's Kyrgyz twin of a day page, if the page has one."""
+    m = re.search(r'href="([^"]*/ky/[^"]*)"', page_html)
+    return urllib.parse.urljoin(ru_url, m.group(1)) if m else None
+
+
+def attach_ky(ent, page_html, stamp, now):
+    """Add the official Kyrgyz text (area_ky, res_ky, work_ky) to each row of a Russian day page.
+
+    Rows are paired by position only when both pages have the same number of rows and the
+    same start/end times in every row; otherwise nothing is attached and ky_status says why.
+    The Kyrgyz page is NESK's own text, not a translation by us."""
+    last = ent.get('ky_checked')
+    if ent.get('ky_status') == 'aligned':
+        return
+    if last and ent.get('ky_status') in ('missing', 'error', 'count_mismatch', 'time_mismatch'):
+        if (now - datetime.strptime(last, '%Y-%m-%dT%H:%MZ').replace(tzinfo=timezone.utc)) < timedelta(hours=KY_RETRY_H):
+            return
+    ent['ky_checked'] = stamp
+    url = ky_link(page_html, ent['url'])
+    if not url:
+        ent['ky_status'] = 'missing'; return
+    ent['ky_url'] = url
+    try:
+        kh = get(url); time.sleep(1)
+    except Exception as e:
+        ent['ky_status'] = 'error'; ent['ky_error'] = f'{type(e).__name__}: {e}'[:200]; return
+    ky = parse_day(re.sub(r'(?s)<(script|style).*?</\1>', '', kh))
+    ru = ent['records']
+    if len(ky) != len(ru):
+        ent['ky_status'] = 'count_mismatch'; ent['ky_n'] = len(ky); return
+    if any((a['start'], a['end']) != (b['start'], b['end']) for a, b in zip(ru, ky)):
+        ent['ky_status'] = 'time_mismatch'; return
+    for a, b in zip(ru, ky):
+        a['area_ky'], a['res_ky'], a['work_ky'] = b['area'], b['res'], b['work']
+    ent['ky_status'] = 'aligned'; ent.pop('ky_error', None); ent.pop('ky_n', None)
+
+
 def collect():
     os.makedirs(RAW, exist_ok=True)
     now = datetime.now(timezone.utc)
@@ -199,7 +240,8 @@ def collect():
             dig = hashlib.sha256(json.dumps(recs, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]
             old = idx.get(full)
             if old and old['hash'] == dig:
-                old['seen'] = stamp; continue
+                old['seen'] = stamp
+                attach_ky(old, ph, stamp, now); continue
             fn = f'{key}-{date or "nodate"}-{dig}.html'
             with open(os.path.join(RAW, fn), 'w') as f:
                 f.write(ph)
@@ -207,6 +249,7 @@ def collect():
                    'first_seen': old['first_seen'] if old else stamp, 'seen': stamp, 'changed': stamp,
                    'raw': fn, 'n': len(recs), 'records': recs,
                    'revisions': (old.get('revisions', 0) + 1) if old else 0}
+            attach_ky(ent, ph, stamp, now)
             idx[full] = ent
             changes.append({'ts': stamp, 'kind': 'changed' if old else 'new', 'branch': key, 'url': full,
                             'date': date, 'n': len(recs), 'n_before': old['n'] if old else None})
@@ -222,8 +265,11 @@ def collect():
     return status
 
 
+FOLD = str.maketrans('ёүөң', 'еуон')  # Kyrgyz letters typed on a Russian keyboard
+
+
 def norm(s):
-    s = s.lower().replace('ё', 'е')
+    s = s.lower().translate(FOLD)
     return re.sub(r'[^\w/]+', ' ', s).strip()
 
 
@@ -239,6 +285,8 @@ def build_outages(idx, status):
                          'start_utc': to_utc(p['date'], r['start']), 'end_utc': to_utc(p['date'], r['end']),
                          'branch': p['branch'], 'branch_name': BRANCHES[p['branch']][0], 'res': r['res'],
                          'area': r['area'], 'work': r['work'], 'source': url,
+                         'area_ky': r.get('area_ky'), 'res_ky': r.get('res_ky'), 'work_ky': r.get('work_ky'),
+                         'source_ky': p.get('ky_url') if r.get('area_ky') else None,
                          'published_first_seen': p['first_seen'], 'page_revisions': p.get('revisions', 0)})
     rows.sort(key=lambda r: (r['date'], r['branch'], r['start'], r['area']))
     out = {'generated_at': status['checked_at'], 'timezone': 'Asia/Bishkek (UTC+6)',
@@ -261,7 +309,7 @@ def search(q, days_from=None):
     words = norm(q).split()
     today = datetime.now(KGT).strftime('%Y-%m-%d')
     hits = [r for r in data['outages'] if r['date'] >= (days_from or today)
-            and all(w in norm(r['area'] + ' ' + r['res']) for w in words)]
+            and all(w in norm(' '.join(r.get(k) or '' for k in ('area', 'res', 'area_ky', 'res_ky'))) for w in words)]
     return hits
 
 
