@@ -304,12 +304,25 @@ def to_utc(d, t):
         return None
 
 
+# 13.12: one village, two names. NESK itself writes "с. Восток (бывш. Карла Маркса)" on some days and plain
+# "с. Карла Маркса" on others; Alamedin and Alamudun are spellings of one village (Kaktus.media reprints use the new
+# names). A row naming the old/other form also answers a search for the other one. Village prefix only, so a street
+# "ул. Карла Маркса" elsewhere is not touched.
+VILLAGE_ALIASES = [(r'с\.?\s*карла[\s-]маркса', 'восток'), (r'с\.?\s*аламедин\b', 'аламудун'),
+                   (r'с\.?\s*аламудун\b', 'аламедин')]
+
+
+def searchable(r):
+    t = ' '.join(r.get(k) or '' for k in ('area', 'res', 'area_ky', 'res_ky')).lower()
+    return norm(t + ''.join(' ' + extra for pat, extra in VILLAGE_ALIASES if re.search(pat, t)))
+
+
 def search(q, days_from=None):
     data = json.load(open(os.path.join(DATA, 'outages.json')))
     words = norm(q).split()
     today = datetime.now(KGT).strftime('%Y-%m-%d')
     hits = [r for r in data['outages'] if r['date'] >= (days_from or today)
-            and all(w in norm(' '.join(r.get(k) or '' for k in ('area', 'res', 'area_ky', 'res_ky'))) for w in words)]
+            and all(w in searchable(r) for w in words)]
     return hits
 
 
