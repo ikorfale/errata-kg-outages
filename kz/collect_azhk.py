@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import azhk, oesk
+import azhk, oesk, arek
 
 # 14.12: one adapter per company (SURVEY.md). Each keeps its own pages file; outages.json merges all of them.
 COMPANIES = {
@@ -28,6 +28,12 @@ COMPANIES = {
              "link": r'href="(/ru/po/(\d+)-(dannye-po-planiruemym[^"/]+))"',
              "name": "AO East Kazakhstan Regional Energy Company (OESK)", "covers": "East Kazakhstan and Abai regions",
              "area": lambda slug: "east-kz+abai"},
+    # one rolling page of notices, overwritten as new ones come: every version's rows are kept (rolling)
+    "arek": {"base": "https://astrec.kz", "list": "/ru/ofitsialnaia-informatsiia/avariinye-planovye-otkliucheniia-elektroenergii",
+             "single": True, "rolling": True, "pages": "pages-arek.json",
+             "parse": lambda html: (lambda r: (r[0], len(r[1])))(arek.parse(html)),
+             "name": "AO Astana-REK", "covers": "Astana city (notices of unscheduled/short-notice outages)",
+             "area": lambda slug: "astana"},
 }
 BASE = COMPANIES["azhk"]["base"]
 LIST = BASE + COMPANIES["azhk"]["list"]
@@ -60,8 +66,11 @@ def collect(co, newest):
     parse = C["parse"]
     pf, pages = load_pages(co)
     links = {}
-    for path, pid, slug in re.findall(C["link"], get(C["base"] + C["list"])):
-        links[int(pid)] = (C["base"] + path, slug)
+    if C.get("single"):
+        links[0] = (C["base"] + C["list"], co)
+    else:
+        for path, pid, slug in re.findall(C["link"], get(C["base"] + C["list"])):
+            links[int(pid)] = (C["base"] + path, slug)
     pick = sorted(links)[-newest:]
     print("%s list: %d pages, newest id %d; fetching %d" % (co, len(links), max(links), len(pick)))
     changes = []
@@ -90,7 +99,9 @@ def collect(co, newest):
             f.write(html)
         v = {"hash": dig, "fetched_at": t, "checked_at": t, "raw": fn, "n": None if recs is None else len(recs),
              "skipped": skipped, "records": recs}
-        if last and last.get("records") is not None and recs is not None:
+        if C.get("rolling"):
+            print("  %d %s: new version, %s rows, %s skipped" % (pid, slug, v["n"], skipped))
+        elif last and last.get("records") is not None and recs is not None:
             a, b = {rowkey(r) for r in last["records"]}, {rowkey(r) for r in recs}
             changes.append({"at": t, "page_id": pid, "url": url, "from": last["hash"], "to": dig,
                             "rows_added": len(b - a), "rows_removed": len(a - b), "n_before": len(a), "n_after": len(b)})
@@ -122,6 +133,12 @@ def main():
       for pid, ent in pages.items():
         v = ent["versions"][-1]
         recs = v.get("records") or []
+        if C.get("rolling"):   # union of every version, first-seen fetched_at kept per row
+            seen = {}
+            for vv in ent["versions"]:
+                for r in vv.get("records") or []:
+                    seen.setdefault(rowkey(r), (r, vv["fetched_at"]))
+            recs = [dict(r, first_seen=t) for r, t in seen.values()]
         # 14.12: page 5363 (week 07-11.12) has 10 rows dated 07.11.2026, surely 07.12. The date is kept as published;
         # a row more than 6 days from the page's median date is flagged, never moved.
         ds = sorted(datetime.strptime(r["date"], "%Y-%m-%d") for r in recs)
@@ -129,7 +146,7 @@ def main():
         for r in recs:
             o = dict(r, area=ent["area"], page_id=int(pid), source_url=ent["url"], fetched_at=v["fetched_at"],
                      company=C["name"], company_id=co)
-            if mid and abs((datetime.strptime(r["date"], "%Y-%m-%d") - mid).days) > 6:
+            if mid and not C.get("rolling") and abs((datetime.strptime(r["date"], "%Y-%m-%d") - mid).days) > 6:
                 o["date_flag"] = "outside_page_week"
             out.append(o)
     out.sort(key=lambda r: (r["date"], r["time_from"], r["area"]))

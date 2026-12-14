@@ -34,6 +34,11 @@ covered one adapter at a time, each emitting the same record with a `company_id`
   section rows, not a column; five spellings of the time window are read ("09:00-17:00", "с 09:00 до 17:00",
   "С 09:00 по 16:00", "09-00 до 17-00", "09-00 17-00"). Rows with no address at the source keep `where: ""`.
 
+- `arek`: **AO Astana-REK** (Astana, astrec.kz), `kz/arek.py`, added 14 December 2026. Not a table: one rolling page
+  of short-notice outage notices in free text (notice date, "Район X:", equipment line, one or more "с 09:30-09:50ч."
+  windows, address lines). One record per window. The page is overwritten as new notices come, so every version's
+  rows are kept and each carries `first_seen`.
+
 `kz/collect_azhk.py` runs hourly, keeps every version of the six newest weekly pages of each company and logs edits.
 One company failing does not stop the others.
 
