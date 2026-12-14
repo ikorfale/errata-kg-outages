@@ -24,6 +24,20 @@ utility's text, not a translation by us. Search matches both languages, and fold
 
 ![search page](screenshot.png)
 
+## Kazakhstan (since 14 December 2026)
+
+Kazakhstan has one grid company per region and at least five publishing formats (see `kz/SURVEY.md`), so it is
+covered one adapter at a time. First: **AO Alatau Zharyk Kompaniyasy** (Almaty city and Almaty region).
+`kz/collect_azhk.py` runs hourly, keeps every version of the six newest weekly pages and logs edits.
+
+- `https://api.errata.page/kz/v1/upcoming.json`: today and later, as published (Asia/Almaty, UTC+5)
+- `https://api.errata.page/kz/v1/all.json`: every row of the kept pages
+- `https://api.errata.page/kz/v1/changes.json`: a page edited after it was first collected (rows added/removed)
+- `https://api.errata.page/kz/v1/status.json`: pages, versions, rows and rows the parser skipped
+
+Rows are never corrected: a date far from the rest of its page (10 rows dated 07.11 in the 07-11.12 week) is kept and
+carries `date_flag: "outside_page_week"`.
+
 ## What it does not promise
 
 Times are planned work windows as published: power may return earlier, and schedules change. Matching is

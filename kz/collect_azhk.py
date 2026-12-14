@@ -110,5 +110,40 @@ def main():
     print("outages.json: %d rows from %d pages; changes this run %d" % (len(out), len(pages), len(changes)))
 
 
+PUB = os.environ.get("KZ_PUB")   # where the static API is written; unset = collect only
+ALMT = timezone(__import__("datetime").timedelta(hours=5))   # Kazakhstan has been on one zone, UTC+5, since 01.03.2024
+
+
+def publish():
+    """Static API under api.errata.page/kz/v1/ (nginx adds CORS): upcoming.json, all.json, changes.json, status.json."""
+    os.makedirs(PUB, exist_ok=True)
+    d = json.load(open(os.path.join(DATA, "outages.json")))
+    pages = json.load(open(os.path.join(DATA, "pages.json")))
+    today = datetime.now(ALMT).strftime("%Y-%m-%d")
+
+    def w(name, obj):
+        fn = os.path.join(PUB, name)
+        json.dump(obj, open(fn + ".tmp", "w"), ensure_ascii=False, separators=(",", ":"))
+        os.replace(fn + ".tmp", fn)
+    meta = {"generated_at": d["updated"], "timezone": "Asia/Almaty (UTC+5); dates and times as published",
+            "company": "AO Alatau Zharyk Kompaniyasy (Almaty city and Almaty region)", "source": LIST,
+            "license": "Data: public schedules of AZhK, re-published with a link to each source page. Code: MIT.",
+            "note": "Planned outages only. Rows are as published; date_flag=outside_page_week marks a date more than 6 days "
+                    "from the page's other rows (likely a typo at the source), never corrected here."}
+    up = [r for r in d["records"] if r["date"] >= today]
+    w("upcoming.json", dict(meta, today=today, count=len(up), outages=up))
+    w("all.json", dict(meta, count=len(d["records"]), outages=d["records"]))
+    ch = [json.loads(x) for x in open(os.path.join(DATA, "changes.jsonl"))][-500:] \
+        if os.path.exists(os.path.join(DATA, "changes.jsonl")) else []
+    w("changes.json", {"note": "Every later edit of an already collected page (rows added/removed), as first seen.",
+                       "changes": ch[::-1]})
+    w("status.json", {"checked_at": max((p["versions"][-1]["checked_at"] for p in pages.values()), default=None),
+                      "pages": [{"page_id": int(k), "url": p["url"], "area": p["area"], "versions": len(p["versions"]),
+                                 "rows": p["versions"][-1]["n"], "rows_skipped": p["versions"][-1]["skipped"]}
+                                for k, p in sorted(pages.items())]})
+
+
 if __name__ == "__main__":
     main()
+    if PUB:
+        publish()
