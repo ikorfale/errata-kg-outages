@@ -27,8 +27,15 @@ utility's text, not a translation by us. Search matches both languages, and fold
 ## Kazakhstan (since 14 December 2026)
 
 Kazakhstan has one grid company per region and at least five publishing formats (see `kz/SURVEY.md`), so it is
-covered one adapter at a time. First: **AO Alatau Zharyk Kompaniyasy** (Almaty city and Almaty region).
-`kz/collect_azhk.py` runs hourly, keeps every version of the six newest weekly pages and logs edits.
+covered one adapter at a time, each emitting the same record with a `company_id`:
+
+- `azhk`: **AO Alatau Zharyk Kompaniyasy** (Almaty city and Almaty region), `kz/azhk.py`
+- `oesk`: **AO OESK** (East Kazakhstan and Abai regions, besk.kz), `kz/oesk.py`, added 14 December 2026. Dates are
+  section rows, not a column; five spellings of the time window are read ("09:00-17:00", "с 09:00 до 17:00",
+  "С 09:00 по 16:00", "09-00 до 17-00", "09-00 17-00"). Rows with no address at the source keep `where: ""`.
+
+`kz/collect_azhk.py` runs hourly, keeps every version of the six newest weekly pages of each company and logs edits.
+One company failing does not stop the others.
 
 - `https://api.errata.page/kz/v1/upcoming.json`: today and later, as published (Asia/Almaty, UTC+5)
 - `https://api.errata.page/kz/v1/all.json`: every row of the kept pages
