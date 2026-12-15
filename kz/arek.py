@@ -17,7 +17,8 @@ DISTRICT = re.compile(r"^Район\s+([^:]+):\s*$")
 WIN = re.compile(r"(\d{1,2})[:.](\d{2})\s*ч?\.?\s*(?:-|–|до)\s*(\d{1,2})[:.](\d{2})")
 ITEMDATE = re.compile(r"(\d{1,2})\.(\d{2})\.(\d{2,4})\s*г")
 EQUIP = re.compile(r"(ВЛ-|КЛ-|КТП|\bТП-|\bРП|\bПС\b|кВ|\bяч\.?|Замена|Включение|Подключение|Монтаж|Ремонт)", re.I)
-START, END = "Внеплановые отключения электроэнергии", "Служба поддержки"
+# 15.12: the site sometimes serves the footer in Kazakh or English even under /ru/; any of the three ends the notices
+START, ENDS = "Внеплановые отключения электроэнергии", ("Служба поддержки", "Қолдау қызметі", "Support service")
 
 
 def lines(html):
@@ -26,7 +27,8 @@ def lines(html):
         x.decompose()
     t = s.get_text("\n", strip=True)
     t = t[t.rfind(START, 0, t.find("сообщает")) + len(START):]   # the heading just before the first notice
-    t = t[:t.find(END)] if END in t else t
+    cut = [t.find(e) for e in ENDS if e in t]
+    t = t[:min(cut)] if cut else t
     t = re.sub(r"(?m)^Р\n(айон)", r"Р\1", t)            # drop-cap "Р" split from "айон"
     return [re.sub(r"\s+", " ", l).strip() for l in t.split("\n") if l.strip()]
 
