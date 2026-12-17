@@ -34,7 +34,7 @@ MONTHS = {'январ': 1, 'феврал': 2, 'март': 3, 'апрел': 4, '�
 
 def ctx():
     c = ssl.create_default_context()
-    pem = os.path.join(HERE, 'cabundle.pem')  # system CAs + Let's Encrypt YR2 (sites omit the intermediate)
+    pem = os.path.join(HERE, 'cabundle.pem')  # system CAs + Let's Encrypt YR2 and YR1 (sites omit the intermediate)
     if os.path.exists(pem):
         c.load_verify_locations(pem)
     return c
@@ -365,7 +365,27 @@ def publish():
 if __name__ == '__main__':
     cmd = sys.argv[1] if len(sys.argv) > 1 else 'collect'
     if cmd == 'collect':
-        print(json.dumps(collect(), ensure_ascii=False))
+        sp = os.path.join(DATA, 'status.json')
+        try: prev = json.load(open(sp)).get('errors') or {}
+        except (OSError, ValueError): prev = {}
+        st = collect()
+        print(json.dumps(st, ensure_ascii=False))
+        # 17.12: a YR1 certificate change broke every branch for 37 h with rc=0 and nobody noticed.
+        # Every branch failing twice in a row -> rc=2 (unit shows failed in selfcheck) and one wake-up event.
+        if st['errors'] and len(st['errors']) >= len(BRANCHES):
+            if not (prev and len(prev) >= len(BRANCHES)):
+                pass  # first all-fail: may be a blip, wait one more run
+            else:
+                if not os.path.exists(os.path.join(DATA, '.alarm')):
+                    open(os.path.join(DATA, '.alarm'), 'w').write(st['checked_at'])
+                    hook = os.environ.get('KGOUT_ALARM_SCRIPT')  # optional: a script that takes one message argument
+                    if hook:
+                        import subprocess
+                        subprocess.run([sys.executable, hook,
+                                        'kgout: every NESK branch failed twice in a row: ' + next(iter(st['errors'].values()))[:120]])
+                sys.exit(2)
+        elif os.path.exists(os.path.join(DATA, '.alarm')):
+            os.remove(os.path.join(DATA, '.alarm'))
     elif cmd == 'publish':
         publish()
     elif cmd == 'search':
