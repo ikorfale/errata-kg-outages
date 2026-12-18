@@ -38,6 +38,13 @@ covered one adapter at a time, each emitting the same record with a `company_id`
   of short-notice outage notices in free text (notice date, "Район X:", equipment line, one or more "с 09:30-09:50ч."
   windows, address lines). One record per window. The page is overwritten as new notices come, so every version's
   rows are kept and each carries `first_seen`.
+- `energosistema`: **TOO Energosistema** (Aktobe city and Aktobe region, energosystema.kz), `kz/energosistema.py`,
+  added 18 December 2026. One PDF per notice, read from its text layer (`pdftotext -layout`). The left column
+  often splits a date range and a time range over two lines ("21.12.-" / "25.12.26г", "09.00-" / "17.00ч."), and
+  also carries notes ("(инвестиционная программа)", kept in `note`). Ranges become `date` + `date_to`; two time
+  windows on one day become two records. `kz/check_energosistema.py` checks that every word of every table
+  line lands in some record: on the first 10 notices (17-18.12) 88 records, 0 skipped, 0 of 3,128 words lost.
+  A running range counts as upcoming until its `date_to`.
 
 `kz/collect_azhk.py` runs hourly, keeps every version of the six newest weekly pages of each company and logs edits.
 One company failing does not stop the others.

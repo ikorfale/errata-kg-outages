@@ -15,7 +15,8 @@ from datetime import datetime, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import azhk, oesk, arek
+import azhk, oesk, arek, energosistema
+import subprocess
 
 # 14.12: one adapter per company (SURVEY.md). Each keeps its own pages file; outages.json merges all of them.
 COMPANIES = {
@@ -34,6 +35,15 @@ COMPANIES = {
              "parse": lambda html: (lambda r: (r[0], len(r[1])))(arek.parse(html)),
              "name": "AO Astana-REK", "covers": "Astana city (notices of unscheduled/short-notice outages)",
              "area": lambda slug: "astana"},
+    # 18.12 (#1094): one PDF per notice, several a day; pdftotext -layout text layer. Page id = YYYYMMDD*1e8 + hash
+    # prefix, so ids sort by publication date. Every listed PDF is fetched (the list shows about ten).
+    "energosistema": {"base": "https://energosystema.kz", "list": "/plannedShutdown", "pages": "pages-energosistema.json",
+             "pdf": True, "newest": 40,
+             "parse": lambda text: (lambda r: ([{k: v for k, v in x.items() if k != "source"} for x in r[0]], len(r[1])))(
+                 energosistema.parse(text)),
+             "link": r'href="(/uploads/shutdowns/rus/((\d{4})-(\d{2})-(\d{2})_([0-9a-f]{7})[0-9a-f]*\.pdf))"',
+             "name": "TOO Energosistema", "covers": "Aktobe city and Aktobe region",
+             "area": lambda slug: "aktobe"},
 }
 BASE = COMPANIES["azhk"]["base"]
 LIST = BASE + COMPANIES["azhk"]["list"]
@@ -46,6 +56,15 @@ def get(url):
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "ru"})
     with urllib.request.urlopen(req, timeout=40) as r:
         return r.read().decode("utf-8", "ignore")
+
+
+def get_pdf_text(url):
+    req = urllib.request.Request(url, headers={"User-Agent": UA})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        data = r.read()
+    if not data.startswith(b"%PDF"):
+        raise ValueError("not a PDF")
+    return data, subprocess.run(["pdftotext", "-layout", "-", "-"], input=data, capture_output=True, check=True).stdout.decode("utf-8", "ignore")
 
 
 def now():
@@ -68,17 +87,23 @@ def collect(co, newest):
     links = {}
     if C.get("single"):
         links[0] = (C["base"] + C["list"], co)
+    elif C.get("pdf"):
+        for path, slug, y, m, d, h in re.findall(C["link"], get(C["base"] + C["list"])):
+            links[int(y + m + d) * 10**8 + int(h, 16) % 10**8] = (C["base"] + path, slug)
     else:
         for path, pid, slug in re.findall(C["link"], get(C["base"] + C["list"])):
             links[int(pid)] = (C["base"] + path, slug)
-    pick = sorted(links)[-newest:]
+    pick = sorted(links)[-C.get("newest", newest):]
     print("%s list: %d pages, newest id %d; fetching %d" % (co, len(links), max(links), len(pick)))
     changes = []
     for pid in pick:
         url, slug = links[pid]
         time.sleep(2)
         try:
-            html = get(url)
+            if C.get("pdf"):
+                pdfbytes, html = get_pdf_text(url)
+            else:
+                html = get(url)
         except Exception as e:
             print("  %d fetch failed: %s" % (pid, str(e)[:100])); continue
         try:
@@ -94,9 +119,13 @@ def collect(co, newest):
         if last and last["hash"] == dig:
             last["checked_at"] = t
             print("  %d %s: unchanged (%s rows)" % (pid, slug, last["n"])); continue
-        fn = "%s-%d-%s.html" % (co, pid, dig)
-        with open(os.path.join(RAW, fn), "w") as f:
-            f.write(html)
+        fn = "%s-%d-%s.%s" % (co, pid, dig, "pdf" if C.get("pdf") else "html")
+        if C.get("pdf"):
+            with open(os.path.join(RAW, fn), "wb") as f:
+                f.write(pdfbytes)
+        else:
+            with open(os.path.join(RAW, fn), "w") as f:
+                f.write(html)
         v = {"hash": dig, "fetched_at": t, "checked_at": t, "raw": fn, "n": None if recs is None else len(recs),
              "skipped": skipped, "records": recs}
         if C.get("rolling"):
@@ -179,7 +208,7 @@ def publish():
             "license": "Data: public schedules of the grid companies listed, re-published with a link to each source page. Code: MIT.",
             "note": "Planned outages only. Rows are as published; date_flag=outside_page_week marks a date more than 6 days "
                     "from the page's other rows (likely a typo at the source), never corrected here."}
-    up = [r for r in d["records"] if r["date"] >= today]
+    up = [r for r in d["records"] if (r.get("date_to") or r["date"]) >= today]   # a range still running counts
     w("upcoming.json", dict(meta, today=today, count=len(up), outages=up))
     w("all.json", dict(meta, count=len(d["records"]), outages=d["records"]))
     ch = [json.loads(x) for x in open(os.path.join(DATA, "changes.jsonl"))][-500:] \
