@@ -1,0 +1,54 @@
+new pages 54, excluded 24 (backlog/outage)
+bishkek    n= 8 median lead   10.7 h  min    8.4  max   59.9  same-day(<0) 0
+     (10.9, '2026-12-08', 'Tue', 'Mon 13:07')
+     (10.4, '2026-12-09', 'Wed', 'Tue 13:37')
+     (9.9, '2026-12-10', 'Thu', 'Wed 14:07')
+     (9.9, '2026-12-11', 'Fri', 'Thu 14:07')
+     (59.9, '2026-12-14', 'Mon', 'Fri 12:07')
+     (11.4, '2026-12-15', 'Tue', 'Mon 12:37')
+     (8.4, '2026-12-16', 'Wed', 'Tue 15:38')
+     (58.9, '2026-12-21', 'Mon', 'Fri 13:07')
+issyk-kul  n= 7 median lead    6.4 h  min   -8.6  max   55.9  same-day(<0) 1
+     (6.4, '2026-12-08', 'Tue', 'Mon 17:38')
+     (6.4, '2026-12-09', 'Wed', 'Tue 17:37')
+     (6.4, '2026-12-10', 'Thu', 'Wed 17:37')
+     (-8.6, '2026-12-11', 'Fri', 'Fri 08:37')
+     (55.9, '2026-12-14', 'Mon', 'Fri 16:07')
+     (6.4, '2026-12-15', 'Tue', 'Mon 17:38')
+     (6.9, '2026-12-16', 'Wed', 'Tue 17:07')
+chuy       n= 7 median lead    7.9 h  min    7.4  max   56.9  same-day(<0) 0
+     (7.4, '2026-12-09', 'Wed', 'Tue 16:37')
+     (7.9, '2026-12-10', 'Thu', 'Wed 16:07')
+     (7.9, '2026-12-11', 'Fri', 'Thu 16:07')
+     (56.9, '2026-12-14', 'Mon', 'Fri 15:07')
+     (7.9, '2026-12-15', 'Tue', 'Mon 16:07')
+     (7.9, '2026-12-18', 'Fri', 'Thu 16:07')
+     (56.9, '2026-12-21', 'Mon', 'Fri 15:07')
+talas      n= 7 median lead   -8.6 h  min   -8.6  max   62.9  same-day(<0) 6
+     (-8.6, '2026-12-09', 'Wed', 'Wed 08:37')
+     (-1.6, '2026-12-10', 'Thu', 'Thu 01:37')
+     (-1.1, '2026-12-11', 'Fri', 'Fri 01:07')
+     (-8.6, '2026-12-14', 'Mon', 'Mon 08:37')
+     (-8.6, '2026-12-15', 'Tue', 'Tue 08:37')
+     (-8.6, '2026-12-18', 'Fri', 'Fri 08:37')
+     (62.9, '2026-12-21', 'Mon', 'Fri 09:07')
+naryn      n= 1 median lead   -9.1 h  min   -9.1  max   -9.1  same-day(<0) 1
+     (-9.1, '2026-12-11', 'Fri', 'Fri 09:07')
+
+edited after publication: 10 edits on 8 pages
+  bishkek  2026-12-09 rows 24->24  edit -9.9 h vs day start, 0.5 h after first seen
+  bishkek  2026-12-10 rows 19->19  edit +8.1 h vs day start, 18.0 h after first seen
+  talas    2026-12-10 rows 0->1  edit +8.1 h vs day start, 6.5 h after first seen
+  bishkek  2026-12-10 rows 19->19  edit +8.6 h vs day start, 18.5 h after first seen
+  bishkek  2026-12-14 rows 21->21  edit -59.4 h vs day start, 0.5 h after first seen
+  bishkek  2026-12-14 rows 21->21  edit -58.4 h vs day start, 1.5 h after first seen
+  bishkek  2026-12-15 rows 21->21  edit -9.9 h vs day start, 1.5 h after first seen
+  bishkek  2026-12-16 rows 26->26  edit -7.9 h vs day start, 0.5 h after first seen
+  bishkek  2026-12-18 rows 19->19  edit +10.1 h vs day start, 21.0 h after first seen
+  bishkek  2026-12-21 rows 17->17  edit -57.9 h vs day start, 1.0 h after first seen
+
+Content of the 10 edits (analysis/diff_1009.py on data/raw):
+- 8 cosmetic: spelling of street/village names, "н-с" -> "ж/м", punctuation, a duplicate substation number removed.
+- 1 relabel: Bishkek 14.12 "с. Орто-Сай (ул. Иманалиева и Рысмендиева)" -> "отрезки ул. Иманалиева и Рысмендиева" (same streets, no village).
+- 1 substantive: Talas 10.12 villages Кок-Ой, Манас, Талды-Булак added at 14:07 local, 09:00-17:00 outage already running.
+No edit changed a start or end time.
