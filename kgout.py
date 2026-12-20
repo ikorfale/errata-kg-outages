@@ -212,7 +212,10 @@ def attach_ky(ent, page_html, stamp, now):
     ent['ky_status'] = 'aligned'; ent.pop('ky_error', None); ent.pop('ky_n', None)
 
 
-def collect():
+def collect(only=None):
+    """only: a list of branch keys for the fast morning check (20.12, #1009: Talas and Naryn post the day's list ~08:40
+    local, minutes before 09:00 work starts, so a 30-min poll can miss the whole warning). Fast mode reads the list
+    page of those branches and fetches only links it has not seen; edits are still caught by the full run."""
     os.makedirs(RAW, exist_ok=True)
     now = datetime.now(timezone.utc)
     stamp = now.strftime('%Y-%m-%dT%H:%MZ')
@@ -221,12 +224,16 @@ def collect():
     changes = []
     errors = {}
     for key, (name, en, url) in BRANCHES.items():
+        if only and key not in only:
+            continue
         try:
             lp = get(url)
         except Exception as e:
             errors[key] = f'list: {type(e).__name__}: {e}'[:200]; continue
         links = list_links(key, url, lp)
         for full, title in links[:6]:
+            if only and full in idx:
+                continue
             try:
                 ph = get(full)
             except Exception as e:
@@ -258,6 +265,10 @@ def collect():
     with open(os.path.join(DATA, 'changes.jsonl'), 'a') as f:
         for c in changes:
             f.write(json.dumps(c, ensure_ascii=False) + '\n')
+    if only:   # keep the other branches' errors from the last full run
+        try: prev = json.load(open(os.path.join(DATA, 'status.json'))).get('errors') or {}
+        except (OSError, ValueError): prev = {}
+        errors = {**{k: v for k, v in prev.items() if k not in only}, **errors}
     status = {'checked_at': stamp, 'errors': errors, 'changes': len(changes)}
     json.dump(status, open(os.path.join(DATA, 'status.json'), 'w'), ensure_ascii=False, indent=1)
     build_outages(idx, status)
@@ -364,7 +375,10 @@ def publish():
 
 if __name__ == '__main__':
     cmd = sys.argv[1] if len(sys.argv) > 1 else 'collect'
-    if cmd == 'collect':
+    if cmd == 'fast':   # kgout.py fast talas naryn
+        only = [b for b in sys.argv[2:] if b in BRANCHES] or ['talas', 'naryn']
+        print(json.dumps(collect(only), ensure_ascii=False))
+    elif cmd == 'collect':
         sp = os.path.join(DATA, 'status.json')
         try: prev = json.load(open(sp)).get('errors') or {}
         except (OSError, ValueError): prev = {}
