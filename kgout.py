@@ -122,12 +122,59 @@ def page_date(url, title, year_hint):
     return None
 
 
-TIME = re.compile(r'^(\d{1,2})\s*[:.\-]\s*(\d{2})$')
+# 21.12: Chuy sometimes writes "с 10-00" / "до 14-00" or "на 2 часа в промежутке времени 00-00": the words go, the time stays
+# (the row keeps the original wording in 'note', since "2 hours somewhere in 00-04" is a window, not the outage itself).
+# Kyrgyz page of the same row: "саат 10:00дөн баштап" / "14-00 чейин".
+TIME = re.compile(r'^(?:(?:на\s+\d+\s+час\w*|в\s+промежутке\s+времени|[сc]|до|саат)\s+)*(\d{1,2})\s*[:.\-]\s*(\d{2})'
+                  r'(?:\s*-?\s*(?:[дт][аеөо]н)?(?:\s+баштап)?(?:\s+чейин)?)$', re.I)
 
 
 def hhmm(s):
     m = TIME.match(s.strip())
     return f'{int(m.group(1)):02d}:{m.group(2)}' if m else None
+
+
+MULTI_TOWN = re.compile(r'^((?:г|с|пгт|пос)\.\s*[^\s,]+)\s')
+
+
+def split_multi(line):
+    """One table row holding N windows (21.12, Talas Gorset: area cell with N lines, start and end cells with N
+    times each, one per line). Split into N rows; the town written only on the first line is carried to the rest.
+    Rows whose time cells do not line up are returned as nothing here and counted by skipped_rows()."""
+    multi = [(i, x.split('\n')) for i, x in enumerate(line) if '\n' in x and all(hhmm(y) for y in x.split('\n'))]
+    if len(multi) < 2:
+        return []
+    (i1, s1), (i2, s2) = multi[0], multi[1]
+    n = len(s1)
+    if len(s2) != n or i2 != i1 + 1:
+        return []
+    before = [x for x in line[:i1] if x]
+    after = [x for x in line[i2 + 1:] if x]
+    if not before:
+        return []
+    res = before[0] if len(before) > 1 else ''
+    areas = before[-1].split('\n')
+    if len(areas) != n:
+        areas = [before[-1]] * n
+    else:
+        m = MULTI_TOWN.match(areas[0])
+        if m:
+            areas = [areas[0]] + [a if MULTI_TOWN.match(a) else f'{m.group(1)} {a}' for a in areas[1:]]
+    return [{'res': res, 'area': a, 'start': hhmm(t1), 'end': hhmm(t2), 'work': after[0] if after else ''}
+            for a, t1, t2 in zip(areas, s1, s2)]
+
+
+def skipped_rows(page_html):
+    """Table rows that carry a time but produced no record: the parser's blind spot, for the checks."""
+    p = Tables(); p.feed(page_html)
+    out = []
+    for g in p.tables:
+        for line in g:
+            if any(re.search(r'(?<![\d.])\d{1,2}\s*[:.\-]\s*\d{2}(?![\d.])', x) for x in line):
+                single = [x for x in line if hhmm(x)]
+                if len(single) < 2 and not split_multi(line):
+                    out.append(line)
+    return out
 
 
 def parse_day(page_html):
@@ -138,6 +185,7 @@ def parse_day(page_html):
         for line in g:
             times = [(i, hhmm(x)) for i, x in enumerate(line) if hhmm(x)]
             if len(times) < 2:
+                recs.extend(split_multi(line))
                 continue
             i1, t1 = times[0]; i2, t2 = times[1]
             before = [x for x in line[:i1] if x]
@@ -146,7 +194,10 @@ def parse_day(page_html):
                 continue
             res = before[0] if len(before) > 1 else ''
             area = before[-1]
-            recs.append({'res': res, 'area': area, 'start': t1, 'end': t2, 'work': after[0] if after else ''})
+            rec = {'res': res, 'area': area, 'start': t1, 'end': t2, 'work': after[0] if after else ''}
+            if re.search(r'[^\d\s:.\-]', line[i1] + line[i2]):
+                rec['note'] = f'{line[i1]} – {line[i2]}'
+            recs.append(rec)
     return recs
 
 
@@ -295,7 +346,7 @@ def build_outages(idx, status):
             rows.append({'id': rid, 'date': p['date'], 'start': r['start'], 'end': r['end'],
                          'start_utc': to_utc(p['date'], r['start']), 'end_utc': to_utc(p['date'], r['end']),
                          'branch': p['branch'], 'branch_name': BRANCHES[p['branch']][0], 'res': r['res'],
-                         'area': r['area'], 'work': r['work'], 'source': url,
+                         'area': r['area'], 'work': r['work'], 'note': r.get('note'), 'source': url,
                          'area_ky': r.get('area_ky'), 'res_ky': r.get('res_ky'), 'work_ky': r.get('work_ky'),
                          'source_ky': p.get('ky_url') if r.get('area_ky') else None,
                          'published_first_seen': p['first_seen'], 'page_revisions': p.get('revisions', 0)})
@@ -378,6 +429,25 @@ if __name__ == '__main__':
     if cmd == 'fast':   # kgout.py fast talas naryn
         only = [b for b in sys.argv[2:] if b in BRANCHES] or ['talas', 'naryn']
         print(json.dumps(collect(only), ensure_ascii=False))
+    elif cmd == 'reparse':   # after a parser fix: rebuild stored pages from their raw HTML, no fetch of RU pages,
+        # no revision bump (a parser change is not a NESK edit); Kyrgyz pairing is retried for pages whose rows changed
+        now = datetime.now(timezone.utc); stamp = now.strftime('%Y-%m-%dT%H:%MZ')
+        ip = os.path.join(DATA, 'pages.json'); idx = json.load(open(ip)); n_pages = gained = 0
+        for url, ent in idx.items():
+            raw = os.path.join(RAW, ent['raw'])
+            if not os.path.exists(raw): continue
+            ph = open(raw).read()
+            recs = parse_day(re.sub(r'(?s)<(script|style).*?</\1>', '', ph))
+            dig = hashlib.sha256(json.dumps(recs, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]
+            if dig == ent['hash']: continue
+            n_pages += 1; gained += len(recs) - ent['n']
+            ent.update(records=recs, n=len(recs), hash=dig, reparsed=stamp)
+            for k in ('ky_status', 'ky_checked', 'ky_n'): ent.pop(k, None)
+            attach_ky(ent, ph, stamp, now)
+        json.dump(idx, open(ip + '.tmp', 'w'), ensure_ascii=False, indent=1); os.replace(ip + '.tmp', ip)
+        build_outages(idx, json.load(open(os.path.join(DATA, 'status.json'))))
+        publish()
+        print(json.dumps({'pages_reparsed': n_pages, 'rows_gained': gained}))
     elif cmd == 'collect':
         sp = os.path.join(DATA, 'status.json')
         try: prev = json.load(open(sp)).get('errors') or {}
