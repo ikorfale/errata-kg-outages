@@ -76,7 +76,7 @@ function render(){if(!D)return;const q=norm(document.getElementById('q').value).
  const out=document.getElementById('out');let h='',cur='';
  if(!rows.length)h=`<p class="mut">${L==='ru'?'Ничего не нашлось. Попробуйте часть названия: «Ахунба» вместо «Ахунбаева». Пустой результат не значит, что отключения точно не будет: проверьте страницу вашего филиала НЭСК.':'Nothing found. Try part of the name. An empty result does not guarantee there is no outage: check your NESK branch page.'}</p>`;
  for(const r of rows.slice(0,400)){if(r.date!==cur){cur=r.date;h+=`<div class="day">${fmtDay(r.date)}</div>`}
-  h+=`<div class="it"><div><span class="t">${r.start}–${r.end}</span> · ${esc(r.branch_name)}${r.res?' · '+esc(r.res):''}</div><div class="where">${hl(r.area,ws)}</div><div class="meta">${r.work?esc(r.work)+' · ':''}<a href="${r.source}" rel="noopener">${L==='ru'?'источник':'source'}</a></div></div>`}
+  h+=`<div class="it"><div><span class="t">${r.start}–${r.end}</span> · ${esc(r.branch_name)}${r.res?' · '+esc(r.res):''}</div><div class="where">${hl(r.area,ws)}</div><div class="meta">${r.note?esc(r.note)+' · ':''}${r.work?esc(r.work)+' · ':''}<a href="${r.source}" rel="noopener">${L==='ru'?'источник':'source'}</a></div></div>`}
  out.innerHTML=h}
 ['q','br','past'].forEach(i=>document.getElementById(i).addEventListener('input',render));
 const qs=new URLSearchParams(location.search).get('q');if(qs)document.getElementById('q').value=qs;

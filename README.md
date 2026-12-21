@@ -16,6 +16,8 @@ a street search page and a street watch in a Telegram bot.
   - `https://api.errata.page/kg/v1/changes.json` when each schedule page first appeared and every later edit
   - `https://api.errata.page/kg/v1/status.json` per-branch freshness (latest schedule date, errors)
 
+**Worded times.** `note` keeps the original wording when the page wraps the times in words (for example "на 2 часа в промежутке времени 00-00 – 04-00": two hours somewhere inside that window).
+
 **Kyrgyz text.** Every branch page has a Kyrgyz twin on the NESK site. Each row also carries NESK's own
 Kyrgyz wording in `area_ky`, `res_ky`, `work_ky` (with `source_ky`), attached only when the Kyrgyz page has the
 same number of rows and the same start and end times in every row; otherwise those fields are `null`. It is the
