@@ -305,7 +305,7 @@ def collect(only=None):
                 f.write(ph)
             ent = {'branch': key, 'url': full, 'title': ptitle, 'date': date, 'hash': dig,
                    'first_seen': old['first_seen'] if old else stamp, 'seen': stamp, 'changed': stamp,
-                   'raw': fn, 'n': len(recs), 'records': recs,
+                   'raw': fn, 'n': len(recs), 'records': recs, 'skipped': skipped_rows(body),
                    'revisions': (old.get('revisions', 0) + 1) if old else 0}
             attach_ky(ent, ph, stamp, now)
             idx[full] = ent
@@ -320,7 +320,9 @@ def collect(only=None):
         try: prev = json.load(open(os.path.join(DATA, 'status.json'))).get('errors') or {}
         except (OSError, ValueError): prev = {}
         errors = {**{k: v for k, v in prev.items() if k not in only}, **errors}
-    status = {'checked_at': stamp, 'errors': errors, 'changes': len(changes)}
+    # rows with a time that gave no record, over every stored page: should stay 0 (21.12: 25 rows were lost silently)
+    skipped = [{'url': u, 'row': r[:3]} for u, e in idx.items() for r in e.get('skipped') or []]
+    status = {'checked_at': stamp, 'errors': errors, 'changes': len(changes), 'skipped_rows': skipped}
     json.dump(status, open(os.path.join(DATA, 'status.json'), 'w'), ensure_ascii=False, indent=1)
     build_outages(idx, status)
     publish()
