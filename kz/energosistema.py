@@ -28,9 +28,12 @@ DATE = re.compile(r"(\d{1,2})\.(\d{1,2})\.?(?:\s*-|\s*–)?(?:(\d{4}|\d{2})(?!\d
 FULLDATE = re.compile(r"(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})(?!\d)")
 TIME = re.compile(r"(?<![\d.:])(\d{1,2})[.:\-](\d{2})(?![.\d])")
 RANGE = re.compile(r"(?<![\d.])(\d{1,2})\s*-\s*(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})(?!\d)")
-LEAD = re.compile(r"^\s*\d{1,2}(?:\s*-\s*\d{1,2})?\.\d{1,2}(?:\.(?:\d{4}|\d{2})(?!\d))?\.?\s*(?:г\b\.?)?\s*[-–]?")
-START = re.compile(r"\s*\d{1,2}(?:\s*-\s*\d{1,2})?\.\d{1,2}")
-ADDR = re.compile(r"^\s*\d{1,2}(?:-\d{1,2})?\.\d{1,2}\.?\S*(?:\s+г\.?)?\s+(?:[Сс]\s+)?\d{1,2}[.:\-]\d{2}\S*(?:\s*(?:-|–|до|по)\s*\d{1,2}[.:\-]\d{2}\S*)?(?:\s*ч\.?)?\s+(?=\S)(?![чЧ](?:\.|\s|$))")
+# 23.12: "17.00ч-17.30ч." alone on a line is a second window, not the 17th of month 00: a date needs a month 1-12 and no "ч" after it.
+# "25.12.2026 ж" is the Kazakh year mark (жыл), same as "г".
+DM = r"\d{1,2}(?:\s*-\s*\d{1,2})?\.(?:1[0-2]|0?[1-9])(?!\d)(?!\s*ч)"
+LEAD = re.compile(r"^\s*" + DM + r"(?:\.(?:\d{4}|\d{2})(?!\d))?\.?\s*(?:[гж]\b\.?)?\s*[-–]?")
+START = re.compile(r"\s*" + DM)
+ADDR = re.compile(r"^\s*\d{1,2}(?:-\d{1,2})?\.\d{1,2}\.?\S*(?:\s+[гж]\.?)?\s+(?:[Сс]\s+)?\d{1,2}[.:\-]\d{2}\S*(?:\s*(?:-|–|до|по)\s*\d{1,2}[.:\-]\d{2}\S*)?(?:\s*ч\.?)?\s+(?=\S)(?![чЧ](?:\.|\s|$))")
 UNIT = re.compile(r"^\s*([А-ЯЁA-Z][^:]{1,40}(?:УЭС|ГЭС|РЭС|УГЭС))\s*:?\s*$")
 STOP = re.compile(r"^\s*(\+7|Диспетчерская|При наличии|Сроки проведения|Заранее|неудобства|ТОО «Энергосистема»)")
 HEADWORDS = {"дата", "время", "отключения", "отключени", "я", "адреса", "адрес"}
@@ -79,7 +82,7 @@ def finish(rec, unit, out, skipped, source):
         d0 = DATE.search(dates)
         date_from, date_to = iso(d0[1], d0[2], d0[3] or y), iso(last[1], last[2], y)
     note = re.sub(r"[\d.:\-–]+", " ", " ".join(tails))
-    note = " ".join(w for w in note.split() if w.strip(".").lower() not in {"г", "ч", "с", "до", "по"})
+    note = " ".join(w for w in note.split() if w.strip(".").lower() not in {"г", "ж", "ч", "с", "до", "по"})
     for k in range(0, len(times), 2):  # several windows on one day -> one record each
         a, b = times[k], times[k + 1]
         out.append({"date": date_from, "date_to": date_to if date_to != date_from else None,
